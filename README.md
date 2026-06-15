@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Stellar ☀️ — instant rooftop solar reports (India)
 
-## Getting Started
+Type any home address → real satellite data → accurate panel layout + AI render →
+KSEB bill savings, cost after **PM Surya Ghar** subsidy, and payback. Phase 1.
 
-First, run the development server:
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # fill in keys (see below)
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## API keys you need
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Key | Used for | Get it | Free tier |
+|-----|----------|--------|-----------|
+| `GOOGLE_MAPS_API_KEY` | Geocoding, Static Maps, Solar API (server) | [Google Cloud Console](https://console.cloud.google.com/) → enable **Geocoding API**, **Maps Static API**, **Solar API** | Solar Building Insights **10,000 calls/mo free** |
+| `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` | Interactive map + Places Autocomplete (browser) | Same console → enable **Maps JavaScript API**, **Places API**; restrict by HTTP referrer | $200/mo Maps credit |
+| `GEMINI_API_KEY` | AI photorealistic render | [Google AI Studio](https://aistudio.google.com/apikey) | Free tier in AI Studio |
+| `NREL_API_KEY` | PVWatts production fallback | [NREL signup](https://developer.nrel.gov/signup/) | Unlimited free (`DEMO_KEY` for testing) |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+NASA POWER and OpenStreetMap Nominatim need **no key** (used as fallbacks).
 
-## Learn More
+> **India coverage:** the Solar API uses the experimental **Expanded Coverage**
+> program (`experiments=EXPANDED_COVERAGE`, `requiredQuality=BASE`) so Indian
+> rooftops resolve. Where Google has no data, the app falls back to PVWatts +
+> NASA POWER automatically. Request Expanded Coverage access on your Google
+> Cloud project if calls 404.
 
-To learn more about Next.js, take a look at the following resources:
+## How it works
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+address ─▶ /api/analyze
+            ├─ geocode (Google → Nominatim fallback)
+            ├─ Google Solar buildingInsights ──┐ (or PVWatts/NASA fallback)
+            ├─ sizing → savings (KSEB) → cost (PM Surya Ghar)
+            └─ panel overlay geometry
+report ─▶ /api/satellite  (key-safe image proxy)
+       ─▶ /api/render      (Gemini beauty shot, lazy)
+       ─▶ /api/lead        (capture email/phone)
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Real APIs, no mock data.** Missing keys return clear 503s.
+- India financial model lives in `src/lib/config/india.ts` — update KSEB slabs
+  and subsidy rules there from the latest KSERC tariff order.
 
-## Deploy on Vercel
+## Cost control (target < ₹20,000/mo)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Building Insights stays inside the 10k free tier; Data Layers (1k free, pricey)
+is avoided in favour of Static Maps imagery; Gemini renders are lazy (only on the
+AI tab). Cache satellite images (already `max-age=86400`).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Production TODO (carried into Phase 2)
+
+- Swap the `.data/leads.jsonl` lead store in `src/app/api/lead/route.ts` for
+  Supabase/Postgres + Resend email.
+- Add Google Places Autocomplete to the address box.
+- Hermes agent layer for conversational Q&A on a report.
